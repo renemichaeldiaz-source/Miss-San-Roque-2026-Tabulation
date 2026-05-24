@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Miss San Roque 2026 — Official Scoring System</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<!-- Firebase SDKs (loaded synchronously before main script) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" type="text/javascript"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js" type="text/javascript"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;700;800&display=swap');
+  body { font-family: 'Inter', sans-serif; }
+  .playfair { font-family: 'Playfair Display', serif; }
+  .fade-in { animation: fadeIn 0.35s ease; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+  .chart-container { position:relative; width:100%; height:320px; }
+
+  /* ===== PRINT STYLES ===== */
+  @media print {
+    body { background: white !important; color: black !important; font-size: 10pt; font-family: Arial, sans-serif !important; }
+    header, #system-notice, .no-print { display: none !important; }
+    #print-zone { display: block !important; }
+    #app-zone { display: none !important; }
+    .print-page { page-break-after: always; padding: 18mm 14mm; }
+    .print-page:last-child { page-break-after: auto; }
+    table { border-collapse: collapse !important; width: 100% !important; }
+    th, td { border: 1px solid #000 !important; padding: 5pt 7pt !important; font-size: 9pt !important; }
+    th { background-color: #e5e7eb !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-weight: bold; }
+    .highlight-total { background-color: #fef3c7 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-weight: bold; }
+    .highlight-rank { background-color: #dbeafe !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    td[style*="background:#d1fae5"], th[style*="background:#d1fae5"] { background-color: #d1fae5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sig-block { margin-top: 50pt; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20pt; }
+    .sig-line { border-top: 1px solid black; padding-top: 6pt; text-align: center; font-size: 8pt; }
+    .print-event-header { text-align: center; border-bottom: 2px solid black; padding-bottom: 10pt; margin-bottom: 14pt; }
+    .print-event-header h1 { font-size: 18pt; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; }
+    .print-event-header h2 { font-size: 11pt; font-weight: bold; margin-top: 3pt; }
+    .print-event-header p { font-size: 9pt; color: #4b5563; margin-top: 3pt; }
+    .section-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1.5px solid black; padding-bottom: 4pt; margin: 16pt 0 8pt 0; }
+    .judge-badge { display: inline-block; border: 1px solid #000; padding: 2pt 6pt; font-size: 8pt; font-weight: bold; text-transform: uppercase; margin-bottom: 8pt; }
+  }
+  #print-zone { display: none; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col selection:bg-amber-200">
+
+<!-- ===========================
+     HEADER
+     =========================== -->
+<header class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-lg sticky top-0 z-50 no-print">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+    <div class="flex items-center gap-3">
+      <span class="text-2xl">👑</span>
+      <div>
+        <h1 class="text-lg font-black tracking-widest uppercase playfair">Miss San Roque 2026</h1>
+        <p class="text-xs text-amber-400 font-bold tracking-widest uppercase">Official Scoring Terminal — Local Mode</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <div id="firebase-status" class="hidden items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border">
+        <span id="firebase-dot" class="w-2 h-2 rounded-full inline-block"></span>
+        <span id="firebase-label">Connecting…</span>
+      </div>
+      <div id="header-subtitle" class="text-xs font-bold bg-white/10 px-3 py-1 rounded-full text-slate-300">Awaiting Login</div>
+    </div>
+  </div>
+</header>
+
+<!-- ===========================
+     APP ZONE (screen-based)
+     =========================== -->
+<div id="app-zone" class="flex-grow max-w-7xl mx-auto w-full p-4 md:p-6 flex flex-col">
+  <div id="content-area" class="flex-grow bg-white rounded-2xl shadow-xl border border-slate-100 p-6 md:p-8 fade-in">
+    <!-- Rendered by JS -->
+  </div>
+</div>
+
+<!-- ===========================
+     PRINT ZONE (only visible when printing)
+     =========================== -->
+<div id="print-zone"></div>
+
+<!-- ===========================
+     TOAST
+     =========================== -->
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[999] hidden no-print">
+  <div id="toast-inner" class="px-6 py-3 rounded-xl shadow-2xl font-bold text-sm text-white"></div>
+</div>
+
+<script>
+// ============================================================
+//  DATA CONFIGURATION
+// ============================================================
+const JUDGES = ["RHINA NUÑES", "MARK ANTHONY SIMBAJON", "AJ ROSADA"];
+const JUDGE_PASSWORDS = { "RHINA NUÑES": "RN123", "MARK ANTHONY SIMBAJON": "MAS123", "AJ ROSADA": "AJR123" };
+const TABULATOR_PASSWORD = "TAB2026";
+
+const EXPOSURES = [
+  "Production Number","Swimsuit","Talent","Evening Gown","Casual Wear (Barbie Theme)","Primary Q & A"
+];
+
+const CANDIDATES = [
+  "YVONNE GRACE DIZOR","ROSALYN CAYAGO","REIJHEN DENISE INDANGAN",
+  "AIRA JANE OCAMPO","JORNA KELCI APOYA","MARJORIE MUNCADA","JACQUE SUÑER"
+];
+
+const EXPOSURE_CONFIG = {
+  "Swimsuit":                  { criteria: [{name:"Poise & Bearing",max:30},{name:"Stage Presence",max:30},{name:"Style & Projection",max:30},{name:"Audience Impact",max:10}] },
+  "Evening Gown":              { criteria: [{name:"Design & Fitting",max:30},{name:"Poise & Bearing",max:30},{name:"Elegance",max:30},{name:"Overall Impact",max:10}] },
+  "Talent":                    { criteria: [{name:"Mastery",max:35},{name:"Execution",max:35},{name:"Stage Presence",max:20},{name:"Overall Impact",max:10}] },
+  "Production Number":         { criteria: [{name:"Stage Presence",max:30},{name:"Mastery",max:20},{name:"Poise & Bearing",max:30},{name:"Audience Impact",max:20}] },
+  "Casual Wear (Barbie Theme)":{ criteria: [{name:"Poise & Bearing",max:30},{name:"Stage Presence",max:30},{name:"Style & Projection",max:30},{name:"Overall Impact",max:10}] },
+  "Primary Q & A":             { criteria: [{name:"Wit & Content",max:40},{name:"Projection & Delivery",max:30},{name:"Stage Presence",max:20},{name:"Overall Impact",max:10}] }
+};
+
+const FINAL_CRITERIA = [
+  {name:"Content & Substance",max:40},
+  {name:"Delivery & Articulation",max:30},
+  {name:"Grace Under Pressure",max:30}
+];
+
+const FINAL_TITLES = ["GRAND WINNER 👑","1st Runner Up 🌟","2nd Runner Up ✨","3rd Runner Up ✨","4th Runner Up ✨"];
+
+// ============================================================
+//  STATE
+// ============================================================
+const state = {
+  view: 'gate',
+  role: null,
+  judgeName: null,
+  exposure: null,
+  scores: {},
+  finalScores: {},
+  locks: {},
+  tabSubView: 'prelims'
+};
+
+// ============================================================
+//  FIREBASE CONFIG & PERSISTENCE
+// ============================================================
+const FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyDh8Exrf3tU4j4wBZVw_DsSmjOjcxpOIdM",
+  authDomain:        "miss-san-roque-2026-553c9.firebaseapp.com",
+  databaseURL:       "https://miss-san-roque-2026-553c9-default-rtdb.firebaseio.com",
+  projectId:         "miss-san-roque-2026-553c9",
+  storageBucket:     "miss-san-roque-2026-553c9.firebasestorage.app",
+  messagingSenderId: "193303804521",
+  appId:             "1:193303804521:web:99acb7b9fdeb904bf340f8",
+  measurementId:     "G-S6QWLFG1S3"
+};
+
+let db = null;
+let fbListeners = [];
+
+function setFbStatus(status) {
+  // status: 'connecting' | 'online' | 'offline' | 'local'
+  const wrap  = document.getElementById('firebase-status');
+  const dot   = document.getElementById('firebase-dot');
+  const label = document.getElementById('firebase-label');
+  if (!wrap) return;
+  wrap.classList.remove('hidden');
+  wrap.classList.add('flex');
+  const map = {
+    connecting: { dot:'bg-yellow-400', wrap:'bg-yellow-900/40 border-yellow-500 text-yellow-300', label:'Connecting…' },
+    online:     { dot:'bg-emerald-400', wrap:'bg-emerald-900/40 border-emerald-500 text-emerald-300', label:'Firebase Live' },
+    offline:    { dot:'bg-red-400',    wrap:'bg-red-900/40 border-red-500 text-red-300',       label:'Firebase Offline' },
+    local:      { dot:'bg-slate-400',  wrap:'bg-slate-700/40 border-slate-500 text-slate-300', label:'Local Mode' },
+  };
+  const s = map[status] || map.local;
+  dot.className = `w-2 h-2 rounded-full inline-block ${s.dot}`;
+  wrap.className = `flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border ${s.wrap}`;
+  label.textContent = s.label;
+}
+
+function initFirebase() {
+  try {
+    if (firebase.apps.length > 0) {
+      firebase.apps.forEach(app => app.delete());
+    }
+    firebase.initializeApp(FIREBASE_CONFIG);
+    db = firebase.database();
+
+    // Monitor connection state
+    setFbStatus('connecting');
+    db.ref('.info/connected').on('value', snap => {
+      setFbStatus(snap.val() ? 'online' : 'offline');
+    });
+
+    // Attach real-time listeners
+    attachListeners();
+    return true;
+  } catch(e) {
+    console.error('Firebase init error:', e);
+    setFbStatus('local');
+    return false;
+  }
+}
+
+function attachListeners() {
+  // Detach existing
+  fbListeners.forEach(({ ref, handler }) => ref.off('value', handler));
+  fbListeners = [];
+
+  const scoresRef = db.ref('scores');
+  const scoresHandler = snap => {
+    state.scores = snap.val() || {};
+    // Re-render current view if judge is scoring
+    if (state.view === 'scoring' && state.exposure) {
+      renderScoringSheet(state.exposure);
+    }
+    if (state.view === 'finalQA') renderFinalQA();
+    if (state.role === 'tabulator') {
+      if (state.tabSubView === 'prelims') renderPrelimView();
+      else if (state.tabSubView === 'matrix') renderDrilldownView();
+      else if (state.tabSubView === 'coronation') renderCoronationView();
+    }
+  };
+  scoresRef.on('value', scoresHandler);
+  fbListeners.push({ ref: scoresRef, handler: scoresHandler });
+
+  const finalRef = db.ref('finalScores');
+  const finalHandler = snap => {
+    state.finalScores = snap.val() || {};
+    if (state.view === 'finalQA') renderFinalQA();
+    if (state.role === 'tabulator' && state.tabSubView === 'coronation') renderCoronationView();
+    if (state.role === 'tabulator' && state.tabSubView === 'matrix') renderDrilldownView();
+  };
+  finalRef.on('value', finalHandler);
+  fbListeners.push({ ref: finalRef, handler: finalHandler });
+
+  const locksRef = db.ref('locks');
+  const locksHandler = snap => {
+    state.locks = snap.val() || {};
+    if (state.view === 'scoring' && state.exposure) renderScoringSheet(state.exposure);
+    if (state.view === 'finalQA') renderFinalQA();
+    if (state.role === 'tabulator' && state.tabSubView === 'matrix') renderDrilldownView();
+  };
+  locksRef.on('value', locksHandler);
+  fbListeners.push({ ref: locksRef, handler: locksHandler });
+}
+
+// ── Write helpers — write to Firebase or fall back to localStorage ──────────
+function saveData() {
+  // Always mirror to localStorage as backup
+  localStorage.setItem('msr2026_scores', JSON.stringify(state.scores));
+  localStorage.setItem('msr2026_final', JSON.stringify(state.finalScores));
+  localStorage.setItem('msr2026_locks', JSON.stringify(state.locks));
+}
+
+function fbSetScore(judge, exp, cand, crit, val) {
+  // Always use sanitized keys both in Firebase AND local state
+  // so Firebase listener writes and local reads are consistent
+  const j  = sanitizeFbKey(judge);
+  const e  = sanitizeFbKey(exp);
+  const c  = sanitizeFbKey(cand);
+  const cr = sanitizeFbKey(crit);
+  if (db) db.ref(`scores/${j}/${e}/${c}/${cr}`).set(val);
+  // Update local state under sanitized keys (matches what Firebase pushes back)
+  if (!state.scores[j]) state.scores[j] = {};
+  if (!state.scores[j][e]) state.scores[j][e] = {};
+  if (!state.scores[j][e][c]) state.scores[j][e][c] = {};
+  state.scores[j][e][c][cr] = val;
+  saveData();
+}
+
+function fbSetFinalScore(judge, cand, crit, val) {
+  const j  = sanitizeFbKey(judge);
+  const c  = sanitizeFbKey(cand);
+  const cr = sanitizeFbKey(crit);
+  if (db) db.ref(`finalScores/${j}/${c}/${cr}`).set(val);
+  if (!state.finalScores[j]) state.finalScores[j] = {};
+  if (!state.finalScores[j][c]) state.finalScores[j][c] = {};
+  state.finalScores[j][c][cr] = val;
+  saveData();
+}
+
+function fbSetLock(judge, exp, cand, val) {
+  const k   = lockKey(judge, exp, cand);   // uses sanitized keys via lockKey
+  if (db) db.ref(`locks/${sanitizeFbKey(k)}`).set(val);
+  state.locks[k] = val;
+  saveData();
+}
+
+function fbClearAll() {
+  if (db) {
+    db.ref('scores').remove();
+    db.ref('finalScores').remove();
+    db.ref('locks').remove();
+  }
+  state.scores = {};
+  state.finalScores = {};
+  state.locks = {};
+  localStorage.removeItem('msr2026_scores');
+  localStorage.removeItem('msr2026_final');
+  localStorage.removeItem('msr2026_locks');
+}
+
+function sanitizeFbKey(str) {
+  return String(str).replace(/[.#$\/\[\]]/g, '_');
+}
+
+// ── Reverse lookup for sanitized keys (used in score read-back) ─────────────
+// Firebase keys are sanitized, so we build a lookup map on the fly
+function fbScoreGet(judge, exp, cand, crit) {
+  // Try direct key first (local state uses original names)
+  return state.scores[judge]?.[exp]?.[cand]?.[crit];
+}
+
+function loadData() {
+  try {
+    const s = localStorage.getItem('msr2026_scores');
+    const f = localStorage.getItem('msr2026_final');
+    const l = localStorage.getItem('msr2026_locks');
+    if (s) state.scores = JSON.parse(s);
+    if (f) state.finalScores = JSON.parse(f);
+    if (l) state.locks = JSON.parse(l);
+  } catch(e) {}
+}
+
+function lockKey(judge, exp, cand) {
+  // Use sanitized versions so key matches what Firebase stores
+  return sanitizeFbKey(judge) + '|||' + sanitizeFbKey(exp) + '|||' + sanitizeFbKey(cand);
+}
+function isLocked(judge, exp, cand) {
+  return !!state.locks[lockKey(judge, exp, cand)];
+}
+function toggleLock(judge, exp, cand) {
+  const newVal = !isLocked(judge, exp, cand);
+  fbSetLock(judge, exp, cand, newVal);
+}
+
+// ============================================================
+//  SCORE HELPERS
+// ============================================================
+function getScoreOptions(max) {
+  const min = max===30?15: max===35?20: max===40?25: max===20?10: max===10?5: Math.max(1,Math.floor(max/2));
+  const opts = [];
+  for (let i=min; i<=max; i++) opts.push(i);
+  return opts;
+}
+function calcTotal(judge, exp, cand) {
+  const cfg = EXPOSURE_CONFIG[exp]; if(!cfg) return 0;
+  const j = sanitizeFbKey(judge);
+  const e = sanitizeFbKey(exp);
+  const c = sanitizeFbKey(cand);
+  return cfg.criteria.reduce((sum,cr) => {
+    const v = state.scores[j]?.[e]?.[c]?.[sanitizeFbKey(cr.name)];
+    return sum + (v !== "" && v !== undefined && !isNaN(v) ? parseFloat(v) : 0);
+  }, 0);
+}
+function calcFinalTotal(judge, cand) {
+  const j = sanitizeFbKey(judge);
+  const c = sanitizeFbKey(cand);
+  return FINAL_CRITERIA.reduce((sum,cr) => {
+    const v = state.finalScores[j]?.[c]?.[sanitizeFbKey(cr.name)];
+    return sum + (v !== "" && v !== undefined && !isNaN(v) ? parseFloat(v) : 0);
+  }, 0);
+}
+function setScore(judge, exp, cand, crit, val) {
+  fbSetScore(judge, exp, cand, crit, val);
+}
+function setFinalScore(judge, cand, crit, val) {
+  fbSetFinalScore(judge, cand, crit, val);
+}
+function getPrelimStandings() {
+  return CANDIDATES.map(cand => {
+    let grandTotal = 0;
+    const byJudge = JUDGES.map(j => {
+      let jTotal = EXPOSURES.reduce((s,e) => s + calcTotal(j,e,cand), 0);
+      grandTotal += jTotal;
+      return { judge:j, total:jTotal };
+    });
+    // Per-exposure: average score across all judges for this candidate in this exposure
+    const byExposure = EXPOSURES.map(exp => {
+      const scores = JUDGES.map(j => calcTotal(j, exp, cand));
+      const sum = scores.reduce((s,v) => s+v, 0);
+      const judgesWithScores = scores.filter(v => v > 0).length;
+      const avg = judgesWithScores > 0 ? sum / JUDGES.length : 0;
+      return { exp, scores, sum, avg };
+    });
+    const avgTotal = grandTotal / EXPOSURES.length;
+    return { name:cand, grandTotal, byJudge, byExposure, avgTotal };
+  }).sort((a,b) => b.grandTotal - a.grandTotal);
+}
+
+// ============================================================
+//  TOAST
+// ============================================================
+let _toastTimer;
+function showToast(msg, ok=true) {
+  const el = document.getElementById('toast');
+  const inner = document.getElementById('toast-inner');
+  inner.textContent = msg;
+  inner.className = `px-6 py-3 rounded-xl shadow-2xl font-bold text-sm text-white ${ok?'bg-emerald-600':'bg-red-600'}`;
+  el.classList.remove('hidden');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(()=>el.classList.add('hidden'), 2800);
+}
+
+// ============================================================
+//  RENDERING HELPERS
+// ============================================================
+function render(html) {
+  const ca = document.getElementById('content-area');
+  ca.innerHTML = html;
+  ca.classList.remove('fade-in');
+  void ca.offsetWidth;
+  ca.classList.add('fade-in');
+}
+function setHeader(txt) {
+  document.getElementById('header-subtitle').innerHTML = txt;
+}
+let chartInstance = null;
+
+// ============================================================
+//  GATE / LOGIN
+// ============================================================
+function renderGate() {
+  state.view='gate'; state.role=null; state.judgeName=null;
+  setHeader('Awaiting Login');
+  render(`
+    <div class="text-center mb-10 pt-4">
+      <p class="text-5xl mb-3">👑</p>
+      <h2 class="text-3xl font-black text-slate-800 playfair">Miss San Roque 2026</h2>
+      <p class="text-slate-500 text-sm mt-1">Select your terminal role below to begin.</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-2xl mx-auto">
+      <button onclick="renderJudgeAuthScreen()" class="bg-white hover:bg-amber-50 border-2 border-slate-200 hover:border-amber-500 p-8 rounded-2xl shadow-sm transition-all flex flex-col items-center gap-4">
+        <div class="h-16 w-16 rounded-full bg-amber-100 flex items-center justify-center text-3xl">👤</div>
+        <span class="text-xl font-black uppercase tracking-wider">Judges Portal</span>
+        <span class="text-xs text-slate-400">Score candidates per segment</span>
+      </button>
+      <button onclick="renderTabAuthScreen()" class="bg-white hover:bg-indigo-50 border-2 border-slate-200 hover:border-indigo-600 p-8 rounded-2xl shadow-sm transition-all flex flex-col items-center gap-4">
+        <div class="h-16 w-16 rounded-full bg-indigo-100 flex items-center justify-center text-3xl">📊</div>
+        <span class="text-xl font-black uppercase tracking-wider">Tabulator Dashboard</span>
+        <span class="text-xs text-slate-400">Live rankings, reports & print</span>
+      </button>
+    </div>
+  `);
+}
+
+// ============================================================
+//  JUDGE FLOW
+// ============================================================
+function renderJudgeAuthScreen() {
+  render(`
+    <div class="max-w-md mx-auto my-6">
+      <button onclick="renderGate()" class="text-xs font-bold text-slate-400 hover:text-slate-600 uppercase tracking-widest mb-6 block">← Back to Gate</button>
+      <h2 class="text-2xl font-black text-slate-800 mb-2">Select Judge Profile</h2>
+      <p class="text-slate-500 text-sm mb-6 text-center max-w-sm mx-auto">Tap your name, then enter your assigned password.</p>
+      <div class="space-y-3" id="judge-list">
+        ${JUDGES.map((j,i)=>`
+          <button onclick="showJudgePasswordForm(${i})" class="w-full bg-slate-50 hover:bg-amber-50 border-2 border-slate-200 hover:border-amber-400 text-left p-4 rounded-xl font-bold text-slate-700 transition-all flex justify-between items-center">
+            <div class="flex items-center gap-3">
+              <div class="h-10 w-10 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 font-black text-lg flex-shrink-0">${j.charAt(0)}</div>
+              <span class="text-base">${j}</span>
+            </div>
+            <span class="text-xs text-slate-400 font-normal bg-slate-100 px-3 py-1 rounded-full">Select →</span>
+          </button>`).join('')}
+      </div>
+      <div id="judge-pw-form" class="hidden mt-6 bg-amber-50 border-2 border-amber-300 rounded-2xl p-6">
+        <p class="text-xs font-black text-amber-700 uppercase tracking-wider mb-1">Verifying Identity</p>
+        <p id="judge-pw-label" class="text-lg font-black text-slate-800 mb-4"></p>
+        <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Password</label>
+        <input type="password" id="judge-pw-input" 
+          class="w-full px-4 py-3 rounded-xl border-2 border-amber-300 focus:border-amber-500 outline-none font-bold text-lg tracking-widest mb-1 bg-white"
+          placeholder="Enter password"
+          onkeydown="if(event.key==='Enter') submitJudgePW()">
+        <p id="judge-pw-error" class="text-red-600 text-xs font-bold mb-3 hidden">❌ Incorrect password. Try again.</p>
+        <div class="flex gap-3 mt-3">
+          <button onclick="cancelJudgePW()" class="flex-1 py-3 bg-white border border-slate-200 text-slate-600 font-bold rounded-xl text-sm hover:bg-slate-50 transition-all">Cancel</button>
+          <button onclick="submitJudgePW()" class="flex-2 px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white font-black rounded-xl text-sm shadow-md transition-all uppercase tracking-wide">Login →</button>
+        </div>
+      </div>
+    </div>
+  `);
+}
+
+let _pendingJudgeIndex = null;
+
+function showJudgePasswordForm(index) {
+  _pendingJudgeIndex = index;
+  const form = document.getElementById('judge-pw-form');
+  const label = document.getElementById('judge-pw-label');
+  const input = document.getElementById('judge-pw-input');
+  const err = document.getElementById('judge-pw-error');
+  label.textContent = JUDGES[index];
+  input.value = '';
+  err.classList.add('hidden');
+  form.classList.remove('hidden');
+  setTimeout(() => input.focus(), 50);
+}
+
+function cancelJudgePW() {
+  _pendingJudgeIndex = null;
+  document.getElementById('judge-pw-form').classList.add('hidden');
+  document.getElementById('judge-pw-input').value = '';
+  document.getElementById('judge-pw-error').classList.add('hidden');
+}
+
+function submitJudgePW() {
+  if (_pendingJudgeIndex === null) return;
+  const judgeName = JUDGES[_pendingJudgeIndex];
+  const entered = document.getElementById('judge-pw-input').value;
+  const correct = JUDGE_PASSWORDS[judgeName];
+  if (entered === correct) {
+    state.role = 'judge';
+    state.judgeName = judgeName;
+    renderJudgeHub();
+  } else {
+    const err = document.getElementById('judge-pw-error');
+    err.classList.remove('hidden');
+    document.getElementById('judge-pw-input').value = '';
+    document.getElementById('judge-pw-input').focus();
+  }
+}
+
+function renderJudgeHub() {
+  state.view = 'hub';
+  setHeader(`JUDGE: <span class="text-amber-300 font-black">${state.judgeName}</span>`);
+  render(`
+    <div class="flex justify-between items-center mb-6">
+      <div>
+        <h2 class="text-2xl font-black text-slate-800">Scoring Segments Dashboard</h2>
+        <p class="text-xs text-slate-400 mt-1">Select a segment to enter scores. All data is saved locally on this device.</p>
+      </div>
+      <button onclick="renderGate()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2 px-4 rounded-lg text-xs tracking-wider uppercase">Logout</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+      ${EXPOSURES.map((exp,i)=>`
+        <button onclick="renderScoringSheet('${exp}')" class="bg-white hover:bg-amber-50/40 border-2 border-slate-200 hover:border-amber-500 text-left p-5 rounded-xl transition-all shadow-sm flex flex-col justify-between h-36">
+          <span class="text-slate-400 font-mono text-xs uppercase tracking-widest">Segment 0${i+1}</span>
+          <span class="text-base font-black text-slate-800">${exp}</span>
+          <span class="text-xs text-indigo-600 font-bold tracking-wider uppercase">Open Scoring Grid →</span>
+        </button>`).join('')}
+    </div>
+    <div class="border-t-2 border-dashed border-slate-200 pt-6">
+      <div class="bg-gradient-to-br from-amber-500/10 to-orange-600/5 border border-amber-500/20 rounded-2xl p-6 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div>
+          <h3 class="text-lg font-black text-amber-950">Final Coronation Q&A</h3>
+          <p class="text-xs text-slate-500 mt-1">Score Top 5 finalists for the Final Interview round.</p>
+        </div>
+        <button onclick="renderFinalQA()" class="w-full md:w-auto bg-amber-600 hover:bg-amber-700 text-white font-black px-6 py-3 rounded-xl shadow-md transition-all text-xs tracking-wider uppercase">Activate Final Grid</button>
+      </div>
+    </div>
+  `);
+}
+
+function renderScoringSheet(exp) {
+  state.view = 'scoring'; state.exposure = exp;
+  const cfg = EXPOSURE_CONFIG[exp];
+  let html = `
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+      <div>
+        <h2 class="text-2xl font-black text-slate-800">${exp}</h2>
+        <p class="text-xs text-slate-400 mt-1">Judge: <strong>${state.judgeName}</strong> — Scores auto-save on change.</p>
+      </div>
+      <button onclick="renderJudgeHub()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 px-4 rounded-lg text-xs uppercase">← Return</button>
+    </div>
+    <div class="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+      <table class="w-full text-left text-sm whitespace-nowrap">
+        <thead class="bg-slate-100 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-200 text-xs">
+          <tr>
+            <th class="px-4 py-4 border-r sticky left-0 bg-slate-100">Candidate</th>
+            ${cfg.criteria.map(c=>`<th class="px-3 py-4 text-center">${c.name}<br><span class="text-[10px] text-slate-400 font-mono">(Max ${c.max})</span></th>`).join('')}
+            <th class="px-4 py-4 text-center font-black bg-slate-100 border-l">Total</th>
+            <th class="px-4 py-4 text-center font-black bg-slate-100 border-l">Lock</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">`;
+  CANDIDATES.forEach(cand => {
+    const safeId = cand.replace(/\s+/g,'-').replace(/[^a-zA-Z0-9-]/g,'');
+    const safeCand = cand.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+    const safeExp  = exp.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_()/&]/g,'');
+    const safeJudge = state.judgeName.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+    const locked = isLocked(state.judgeName, exp, cand);
+    html += `<tr class="${locked?'bg-rose-50/40':''}">
+      <td class="px-4 py-3 font-black text-slate-700 border-r bg-white sticky left-0">${cand}</td>`;
+    cfg.criteria.forEach(c => {
+      const cur = state.scores[sanitizeFbKey(state.judgeName)]?.[sanitizeFbKey(exp)]?.[sanitizeFbKey(cand)]?.[sanitizeFbKey(c.name)] ?? "";
+      const opts = getScoreOptions(c.max);
+      html += `<td class="px-3 py-3 text-center"><select onchange="onScoreChange('${cand}','${c.name}',this.value,'${exp}')" ${locked?'disabled':''} class="mx-auto block w-24 px-2 py-1.5 text-sm border ${locked?'border-slate-100 bg-slate-100 text-slate-400 cursor-not-allowed':'border-slate-200 focus:border-indigo-500 bg-white text-slate-800 cursor-pointer'} rounded-md font-bold outline-none">
+        <option value="" ${cur===""?"selected":""}>—</option>
+        ${opts.map(o=>`<option value="${o}" ${cur==o?"selected":""}>${o}</option>`).join('')}
+      </select></td>`;
+    });
+    const total = calcTotal(state.judgeName, exp, cand);
+    html += `
+      <td id="t-${safeId}" class="px-4 py-3 font-black text-base text-center border-l ${locked?'bg-rose-100 text-rose-700':'bg-slate-50/50'}">${total||0}</td>
+      <td class="px-3 py-3 text-center border-l">
+        ${locked
+          ? `<div class="flex flex-col items-center gap-1">
+               <span class="inline-flex items-center gap-1 bg-rose-100 border border-rose-300 text-rose-600 text-[10px] font-black px-2 py-1 rounded-full">🔒 LOCKED</span>
+               <span class="text-[9px] text-slate-400">Only tabulator can unlock</span>
+             </div>`
+          : `<button onclick="judgeLockScore('${safeJudge}','${safeExp}','${safeCand}')"
+               class="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-300 hover:border-amber-500 text-amber-700 font-black text-xs px-3 py-1.5 rounded-lg transition-all">
+               🔒 Lock Score
+             </button>`
+        }
+      </td>
+    </tr>`;
+  });
+  html += `</tbody></table></div>`;
+  render(html);
+}
+
+function judgeLockScore(safeJudge, safeExp, safeCand) {
+  const realJ = JUDGES.find(j => j.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'') === safeJudge) || safeJudge;
+  const realE = EXPOSURES.find(e => e.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_()/&]/g,'') === safeExp) || safeExp;
+  const realC = CANDIDATES.find(c => c.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'') === safeCand) || safeCand;
+  fbSetLock(realJ, realE, realC, true); // judge can only LOCK
+  showToast('🔒 Score locked successfully!');
+  renderScoringSheet(realE);
+}
+
+function judgeLockFinal(safeJudge, safeCand) {
+  const realJ = JUDGES.find(j => j.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'') === safeJudge) || safeJudge;
+  const realC = CANDIDATES.find(c => c.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'') === safeCand) || safeCand;
+  fbSetLock(realJ, 'FINAL_QA', realC, true); // judge can only LOCK
+  showToast('🔒 Final Q&A score locked!');
+  renderFinalQA();
+}
+
+function onScoreChange(cand, crit, val, exp) {
+  if (isLocked(state.judgeName, exp, cand)) {
+    showToast('🔒 Score is locked. Contact the Tabulator to unlock.', false);
+    renderScoringSheet(exp); // re-render to reset the dropdown
+    return;
+  }
+  setScore(state.judgeName, exp, cand, crit, val);
+  saveData();
+  const safeId = cand.replace(/\s+/g,'-').replace(/[^a-zA-Z0-9-]/g,'');
+  const el = document.getElementById('t-' + safeId);
+  if (el) el.textContent = calcTotal(state.judgeName, exp, cand) || 0;
+  showToast('Score saved ✓');
+}
+
+function renderFinalQA() {
+  state.view = 'finalQA';
+  const top5 = getPrelimStandings().slice(0,5).map(c=>c.name);
+  // If no prelim data yet, show all candidates
+  const pool = top5.length ? top5 : CANDIDATES;
+  let html = `
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+      <div>
+        <h2 class="text-2xl font-black text-amber-900">Final Coronation Q&A Grid</h2>
+        <p class="text-xs text-slate-400 mt-1">Judge: <strong>${state.judgeName}</strong> — Top 5 Finalists</p>
+      </div>
+      <button onclick="renderJudgeHub()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 px-4 rounded-lg text-xs uppercase">← Return</button>
+    </div>
+    <div class="overflow-x-auto rounded-xl border border-amber-200 shadow-sm">
+      <table class="w-full text-left text-sm whitespace-nowrap">
+        <thead class="bg-amber-50 text-amber-950 font-bold uppercase tracking-wider border-b border-amber-200 text-xs">
+          <tr>
+            <th class="px-4 py-4 border-r sticky left-0 bg-amber-50">Finalist</th>
+            ${FINAL_CRITERIA.map(c=>`<th class="px-3 py-4 text-center">${c.name}<br><span class="text-[10px] text-amber-700 font-mono">(Max ${c.max})</span></th>`).join('')}
+            <th class="px-4 py-4 text-center font-black border-l bg-amber-50">Total</th>
+            <th class="px-4 py-4 text-center font-black border-l bg-amber-50">Lock</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-amber-100">`;
+  pool.forEach(cand => {
+    const safeId = cand.replace(/\s+/g,'-').replace(/[^a-zA-Z0-9-]/g,'');
+    const safeCand = cand.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+    const safeJudge = state.judgeName.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+    const locked = isLocked(state.judgeName, 'FINAL_QA', cand);
+    html += `<tr class="${locked?'bg-rose-50/40':''}">
+      <td class="px-4 py-3 font-black text-slate-800 border-r bg-white sticky left-0">${cand}</td>`;
+    FINAL_CRITERIA.forEach(c => {
+      const cur = state.finalScores[sanitizeFbKey(state.judgeName)]?.[sanitizeFbKey(cand)]?.[sanitizeFbKey(c.name)] ?? "";
+      const opts = getScoreOptions(c.max);
+      html += `<td class="px-3 py-3 text-center"><select onchange="onFinalChange('${cand}','${c.name}',this.value)" ${locked?'disabled':''} class="mx-auto block w-24 px-2 py-1.5 text-sm border ${locked?'border-amber-100 bg-amber-50 text-amber-300 cursor-not-allowed':'border-amber-200 bg-white text-amber-900 cursor-pointer'} rounded-md font-bold outline-none">
+        <option value="" ${cur===""?"selected":""}>—</option>
+        ${opts.map(o=>`<option value="${o}" ${cur==o?"selected":""}>${o}</option>`).join('')}
+      </select></td>`;
+    });
+    const t = calcFinalTotal(state.judgeName, cand);
+    html += `
+      <td id="ft-${safeId}" class="px-4 py-3 font-black text-base text-center border-l ${locked?'bg-rose-100 text-rose-700':'bg-amber-50/30'}">${t||0}</td>
+      <td class="px-3 py-3 text-center border-l">
+        ${locked
+          ? `<div class="flex flex-col items-center gap-1">
+               <span class="inline-flex items-center gap-1 bg-rose-100 border border-rose-300 text-rose-600 text-[10px] font-black px-2 py-1 rounded-full">🔒 LOCKED</span>
+               <span class="text-[9px] text-slate-400">Only tabulator can unlock</span>
+             </div>`
+          : `<button onclick="judgeLockFinal('${safeJudge}','${safeCand}')"
+               class="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-300 hover:border-amber-500 text-amber-700 font-black text-xs px-3 py-1.5 rounded-lg transition-all">
+               🔒 Lock Score
+             </button>`
+        }
+      </td>
+    </tr>`;
+  });
+  html += `</tbody></table></div>`;
+  render(html);
+}
+
+function onFinalChange(cand, crit, val) {
+  if (isLocked(state.judgeName, 'FINAL_QA', cand)) {
+    showToast('🔒 Score is locked. Contact the Tabulator to unlock.', false);
+    renderFinalQA();
+    return;
+  }
+  setFinalScore(state.judgeName, cand, crit, val);
+  saveData();
+  const safeId = cand.replace(/\s+/g,'-').replace(/[^a-zA-Z0-9-]/g,'');
+  const el = document.getElementById('ft-' + safeId);
+  if (el) el.textContent = calcFinalTotal(state.judgeName, cand) || 0;
+  showToast('Score saved ✓');
+}
+
+// ============================================================
+//  TABULATOR FLOW
+// ============================================================
+function renderTabAuthScreen() {
+  render(`
+    <div class="max-w-md mx-auto my-12 text-center">
+      <button onclick="renderGate()" class="text-xs font-bold text-slate-400 hover:text-slate-600 uppercase tracking-widest mb-6 block mx-auto">← Back to Gate</button>
+      <h2 class="text-2xl font-black text-slate-800 mb-2">Tabulator Authorization</h2>
+      <input type="password" id="tab-pass" onkeydown="if(event.key==='Enter')verifyTabPass()" class="w-full px-4 py-3 rounded-xl border border-slate-300 outline-none focus:border-indigo-600 text-center font-bold tracking-widest text-lg mb-4" placeholder="Enter password">
+      <button onclick="verifyTabPass()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl text-sm uppercase tracking-wider">Access Command Center</button>
+    </div>
+  `);
+}
+function verifyTabPass() {
+  if (document.getElementById('tab-pass').value === TABULATOR_PASSWORD) {
+    state.role = 'tabulator';
+    renderPrelimView();
+  } else {
+    alert('Invalid credentials.');
+  }
+}
+
+function tabNavHTML(active) {
+  state.tabSubView = active;
+  setHeader(`<span class="text-indigo-400 font-black">TABULATOR CENTRAL</span>`);
+  return `
+    <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-200 pb-5 mb-6 no-print">
+      <div class="flex items-center gap-3">
+        <button onclick="renderGate()" class="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2 px-4 rounded-lg text-xs tracking-wider uppercase transition-all border border-slate-200">← Main Screen</button>
+        <h2 class="text-2xl font-black text-slate-800">Tabulator Console</h2>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200 w-full lg:w-auto text-xs font-bold">
+        <button onclick="renderPrelimView()" class="flex-grow lg:flex-none px-4 py-2 rounded-lg text-xs font-black uppercase transition-all ${active==='prelims'?'bg-white text-indigo-600 shadow-sm':'text-slate-600 hover:text-slate-900'}">📊 Live Rankings</button>
+        <button onclick="renderDrilldownView()" class="flex-grow lg:flex-none px-4 py-2 rounded-lg text-xs font-black uppercase transition-all ${active==='matrix'?'bg-white text-indigo-600 shadow-sm':'text-slate-600 hover:text-slate-900'}">🔬 Score Matrix</button>
+        <button onclick="renderCoronationView()" class="flex-grow lg:flex-none px-4 py-2 rounded-lg text-xs font-black uppercase transition-all ${active==='coronation'?'bg-white text-indigo-600 shadow-sm':'text-slate-600 hover:text-slate-900'}">👑 Coronation</button>
+        <button onclick="renderPrintView()" class="flex-grow lg:flex-none bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-black uppercase transition-all shadow-sm ${active==='print'?'ring-2 ring-emerald-400':''}">🖨️ Print Reports</button>
+        <button onclick="if(confirm('Clear ALL scores? This cannot be undone.')){fbClearAll();showToast('All scores cleared.',true);renderPrelimView();}" class="flex-grow lg:flex-none px-4 py-2 rounded-lg text-xs font-black uppercase transition-all text-red-500 hover:bg-red-50">🗑️ Reset</button>
+      </div>
+    </div>`;
+}
+
+function renderPrelimView() {
+  const data = getPrelimStandings();
+  let html = tabNavHTML('prelims');
+  // Chart section
+  html += `
+  <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 shadow-inner mb-6">
+    <h3 class="text-sm font-black text-slate-700 uppercase tracking-widest mb-4">📊 Preliminary Points Spread</h3>
+    <div class="chart-container"><canvas id="chart1"></canvas></div>
+  </div>`;
+  // Full breakdown table
+  html += `
+  <div class="overflow-x-auto rounded-xl border border-slate-200 shadow-sm mb-2">
+    <table class="w-full text-left text-xs whitespace-nowrap">
+      <thead>
+        <tr class="bg-slate-800 text-white">
+          <th class="px-3 py-3 sticky left-0 bg-slate-800" rowspan="2">Rank</th>
+          <th class="px-3 py-3 sticky left-10 bg-slate-800" rowspan="2">Candidate</th>
+          ${EXPOSURES.map(e=>`<th class="px-3 py-3 text-center border-l border-slate-600">${e.length>14?e.substring(0,13)+'…':e}<br><span class="text-slate-400 font-normal text-[9px]">Avg of 3 judges</span></th>`).join('')}
+          <th class="px-3 py-3 text-center border-l-2 border-amber-400 bg-amber-900" rowspan="2">Grand<br>Total</th>
+          <th class="px-3 py-3 text-center bg-emerald-900 border-l border-emerald-600" rowspan="2">Avg<br>Total</th>
+          <th class="px-3 py-3 text-center border-l border-slate-600" rowspan="2">Status</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        ${data.map((c,i)=>`
+          <tr class="${i<5?'bg-indigo-50':'bg-white'} hover:bg-amber-50/30 transition-colors">
+            <td class="px-3 py-2.5 font-black text-center sticky left-0 ${i<5?'bg-indigo-50':'bg-white'}">#${String(i+1).padStart(2,'0')}</td>
+            <td class="px-3 py-2.5 font-black text-slate-800 sticky left-10 ${i<5?'bg-indigo-50':'bg-white'} border-r border-slate-200">${c.name}</td>
+            ${c.byExposure.map(e=>`<td class="px-3 py-2.5 text-center font-mono border-l border-slate-100 ${e.avg>0?'text-slate-800':'text-slate-300'}">${e.avg>0?e.avg.toFixed(2):'—'}</td>`).join('')}
+            <td class="px-3 py-2.5 text-center font-black font-mono text-amber-800 bg-amber-50 border-l-2 border-amber-300">${c.grandTotal}</td>
+            <td class="px-3 py-2.5 text-center font-black font-mono text-emerald-700 bg-emerald-50 border-l border-emerald-200">${c.avgTotal.toFixed(2)}</td>
+            <td class="px-3 py-2.5 text-center border-l border-slate-100">
+              ${i<5
+                ?'<span class="bg-indigo-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full">TOP 5</span>'
+                :'<span class="text-slate-400 text-[9px] font-bold">Eliminated</span>'}
+            </td>
+          </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>
+  <p class="text-[10px] text-slate-400 mb-6">* Avg per exposure = sum of all 3 judges ÷ 3. Avg Total = Grand Total ÷ 6 (exposures).</p>`;
+  render(html);
+  const ctx = document.getElementById('chart1').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+  chartInstance = new Chart(ctx, {
+    type:'bar',
+    data: { labels: data.map(d=>d.name.split(' ')), datasets:[{data:data.map(d=>d.grandTotal), backgroundColor:data.map((_,i)=>i<5?'#4f46e5':'#cbd5e1'), borderRadius:6}] },
+    options:{ responsive:true, maintainAspectRatio:false, indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{grid:{color:'rgba(0,0,0,0.05)'}}} }
+  });
+}
+
+function renderDrilldownView() {
+  let html = tabNavHTML('matrix');
+  EXPOSURES.forEach(exp => {
+    html += `<div class="border border-slate-200 rounded-xl overflow-hidden shadow-sm mb-6">
+      <div class="bg-slate-100 px-4 py-3 border-b font-black text-slate-800 text-sm uppercase">${exp} — Score Matrix</div>
+      <div class="overflow-x-auto"><table class="w-full text-left text-xs whitespace-nowrap">
+        <thead class="bg-slate-50 border-b"><tr>
+          <th class="px-4 py-3 border-r sticky left-0 bg-slate-50 font-bold">Candidate</th>
+          ${JUDGES.map(j=>EXPOSURE_CONFIG[exp].criteria.map(c=>`<th class="px-2 py-3 text-center border-r font-normal text-slate-500">${j.split(' ')[0]}<br><span class="font-bold text-slate-700 text-[10px]">${c.name.substring(0,12)}</span></th>`).join('')).join('')}
+          ${JUDGES.map(j=>`<th class="px-3 py-3 text-center border-r font-black text-indigo-700 text-[10px]">${j.split(' ')[0]} Total</th>`).join('')}
+        </tr></thead>
+        <tbody>
+          ${CANDIDATES.map(cand=>`<tr>
+            <td class="px-4 py-2.5 font-bold border-r sticky left-0 bg-white">${cand}</td>
+            ${JUDGES.map(j=>EXPOSURE_CONFIG[exp].criteria.map(c=>{
+              const v=state.scores[sanitizeFbKey(j)]?.[sanitizeFbKey(exp)]?.[sanitizeFbKey(cand)]?.[sanitizeFbKey(c.name)]??'';
+              return `<td class="px-2 py-2.5 text-center border-r ${v===''?'bg-rose-50 text-rose-300':'font-medium'}">${v===''?'—':v}</td>`;
+            }).join('')).join('')}
+            ${JUDGES.map(j=>{
+              const t=calcTotal(j,exp,cand);
+              const lk=isLocked(j,exp,cand);
+              const safeJ=j.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+              const safeE=exp.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_()/&]/g,'');
+              const safeC=cand.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+              return `<td class="px-2 py-2.5 text-center border-r ${lk?'bg-rose-50':'bg-indigo-50/30'}">
+                <div class="flex items-center justify-center gap-1.5">
+                  <span class="font-black text-xs ${lk?'text-rose-600':'text-indigo-700'}">${t||0}${lk?' 🔒':''}</span>
+                  <button onclick="tabToggleLock('${safeJ}','${safeE}','${safeC}')"
+                    title="${lk?'Unlock score (Tabulator only)':'Lock score'}"
+                    class="text-[10px] px-1.5 py-0.5 rounded-full font-black border transition-all ${lk?'bg-rose-100 border-rose-300 text-rose-600 hover:bg-rose-200':'bg-slate-100 border-slate-300 text-slate-500 hover:bg-amber-100 hover:border-amber-400 hover:text-amber-700'}">
+                    ${lk?'🔓':'🔒'}
+                  </button>
+                </div>
+              </td>`;
+            }).join('')}
+          </tr>`).join('')}
+        </tbody>
+      </table></div>
+    </div>`;
+  });
+
+  // ── Final Q&A lock section ──
+  const top5 = getPrelimStandings().slice(0,5).map(c=>c.name);
+  const fPool = top5.length ? top5 : CANDIDATES.slice(0,5);
+  html += `
+  <div class="border border-amber-200 rounded-xl overflow-hidden shadow-sm mb-6">
+    <div class="bg-amber-50 px-4 py-3 border-b font-black text-amber-900 text-sm uppercase flex items-center gap-2">
+      👑 Final Q&A — Lock Control
+      <span class="text-[10px] font-normal text-amber-600 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full">Tabulator Only</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs whitespace-nowrap">
+        <thead class="bg-amber-50/50 border-b border-amber-100">
+          <tr>
+            <th class="px-4 py-3 border-r sticky left-0 bg-amber-50/50 font-bold">Finalist</th>
+            ${JUDGES.map(j=>`<th class="px-3 py-3 text-center border-r font-black text-amber-800 text-[10px]">${j.split(' ')[0]}<br><span class="font-normal text-amber-500">Final Total / Lock</span></th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          ${fPool.map(cand=>{
+            const safeC = cand.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+            return `<tr>
+              <td class="px-4 py-2.5 font-bold border-r sticky left-0 bg-white">${cand}</td>
+              ${JUDGES.map(j=>{
+                const t = calcFinalTotal(j, cand);
+                const lk = isLocked(j, 'FINAL_QA', cand);
+                const safeJ = j.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+                return `<td class="px-3 py-2.5 text-center border-r ${lk?'bg-rose-50':'bg-amber-50/20'}">
+                  <div class="flex items-center justify-center gap-1.5">
+                    <span class="font-black text-xs ${lk?'text-rose-600':'text-amber-700'}">${t||0}${lk?' 🔒':''}</span>
+                    <button onclick="tabToggleLock('${safeJ}','FINAL_QA','${safeC}')"
+                      title="${lk?'Unlock (Tabulator only)':'Lock Final Q&A score'}"
+                      class="text-[10px] px-1.5 py-0.5 rounded-full font-black border transition-all ${lk?'bg-rose-100 border-rose-300 text-rose-600 hover:bg-rose-200':'bg-amber-100 border-amber-300 text-amber-600 hover:bg-amber-200'}">
+                      ${lk?'🔓':'🔒'}
+                    </button>
+                  </div>
+                </td>`;
+              }).join('')}
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+
+  render(html);
+}
+
+function tabToggleLock(safeJ, safeE, safeC) {
+  // Match safe versions back to real names
+  const realJ = JUDGES.find(j => j.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'') === safeJ) || safeJ;
+  // FINAL_QA is a special key — pass through as-is
+  const realE = safeE === 'FINAL_QA'
+    ? 'FINAL_QA'
+    : (EXPOSURES.find(e => e.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_()/&]/g,'') === safeE) || safeE);
+  const realC = CANDIDATES.find(c => c.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'') === safeC) || safeC;
+  toggleLock(realJ, realE, realC);
+  const nowLocked = isLocked(realJ, realE, realC);
+  showToast(nowLocked ? '🔒 Score locked' : '🔓 Score unlocked');
+  renderDrilldownView();
+}
+
+function renderCoronationView() {
+  const top5 = getPrelimStandings().slice(0,5).map(c=>c.name);
+  const pool = top5.length ? top5 : CANDIDATES.slice(0,5);
+  const results = pool.map(cand => {
+    let total=0;
+    JUDGES.forEach(j=>{ total += calcFinalTotal(j,cand); });
+    const avg = total / JUDGES.length;
+    return { name:cand, total, avg };
+  }).sort((a,b)=>b.total-a.total);
+
+  let html = tabNavHTML('coronation');
+  html += `<div class="space-y-4 max-w-3xl mx-auto">`;
+  results.forEach((r,i)=>{
+    html += `<div class="flex items-center justify-between border p-6 rounded-2xl shadow-md ${i===0?'bg-amber-500 text-white border-amber-600':'bg-white border-slate-200'}">
+      <div>
+        <p class="text-xs uppercase font-bold opacity-70">${FINAL_TITLES[i]||''}</p>
+        <p class="text-xl font-black">${r.name}</p>
+      </div>
+      <div class="text-right">
+        <p class="text-3xl font-black font-mono">${r.total}</p>
+        <p class="text-xs font-bold opacity-70 font-mono mt-0.5">avg ${r.avg.toFixed(2)}</p>
+      </div>
+    </div>`;
+  });
+  html += `</div>`;
+  render(html);
+}
+
+// ============================================================
+//  PRINT REPORTS — enhanced with per-judge per-candidate breakdown
+// ============================================================
+function renderPrintView() {
+  let html = tabNavHTML('print');
+  html += `
+    <div class="no-print bg-slate-50 border border-slate-200 rounded-xl p-5 mb-8 flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+      <div>
+        <h3 class="font-black text-slate-800">Official Printable Score Reports</h3>
+        <p class="text-xs text-slate-500 mt-1">Each report includes individual judge scores per criterion, judge name header, and a signature line at the bottom.</p>
+      </div>
+      <button onclick="triggerPrint()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black px-7 py-3 rounded-xl text-sm uppercase tracking-wider shadow-md whitespace-nowrap">
+        🖨️ Print All Reports
+      </button>
+    </div>
+
+    <div class="space-y-4 mb-6">
+      <h4 class="font-black text-slate-700 uppercase text-sm tracking-wider">Select Reports to Print:</h4>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        ${EXPOSURES.map((exp,i)=>`
+          <label class="flex items-center gap-3 bg-white border border-slate-200 rounded-xl p-4 cursor-pointer hover:border-indigo-400 transition-all">
+            <input type="checkbox" checked id="chk-${i}" class="w-4 h-4 accent-indigo-600">
+            <div>
+              <p class="font-bold text-sm text-slate-800">${exp}</p>
+              <p class="text-xs text-slate-400">Per-judge breakdown + signature</p>
+            </div>
+          </label>`).join('')}
+        <label class="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-xl p-4 cursor-pointer hover:border-amber-500 transition-all">
+          <input type="checkbox" checked id="chk-final" class="w-4 h-4 accent-amber-500">
+          <div>
+            <p class="font-bold text-sm text-amber-900">Final Q&A (Coronation)</p>
+            <p class="text-xs text-amber-600">Top 5 finalist scores + signature</p>
+          </div>
+        </label>
+        <label class="flex items-center gap-3 bg-indigo-50 border border-indigo-200 rounded-xl p-4 cursor-pointer hover:border-indigo-500 transition-all">
+          <input type="checkbox" checked id="chk-summary" class="w-4 h-4 accent-indigo-600">
+          <div>
+            <p class="font-bold text-sm text-indigo-900">Official Summary & Rankings</p>
+            <p class="text-xs text-indigo-600">Grand totals + final standings</p>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <!-- LIVE PREVIEW -->
+    <div class="border-2 border-dashed border-slate-200 rounded-2xl p-4">
+      <p class="text-xs font-black text-slate-400 uppercase tracking-wider mb-4">📄 Print Preview</p>
+      <div id="print-preview" class="space-y-6"></div>
+    </div>
+  `;
+  render(html);
+  buildPrintPreview();
+}
+
+function triggerPrint() {
+  buildPrintZone();
+  window.print();
+}
+
+function buildPrintZone() {
+  const pz = document.getElementById('print-zone');
+  pz.innerHTML = buildAllPrintPages();
+}
+
+function buildPrintPreview() {
+  const prev = document.getElementById('print-preview');
+  if (!prev) return;
+  prev.innerHTML = `<p class="text-sm text-slate-500 text-center py-4">Preview renders when printing. Click "🖨️ Print All Reports" above.</p>`;
+}
+
+function isChecked(id) {
+  const el = document.getElementById(id);
+  return el ? el.checked : true;
+}
+
+function buildAllPrintPages() {
+  const today = new Date().toLocaleDateString('en-PH',{year:'numeric',month:'long',day:'numeric'});
+  let pages = '';
+
+  // ---- PAGE 1: COVER / SUMMARY ----
+  if (isChecked('chk-summary')) {
+    const standings = getPrelimStandings();
+    pages += `
+    <div class="print-page">
+      <div class="print-event-header">
+        <h1>Miss San Roque 2026</h1>
+        <h2>Official Auditor Tabulation Report</h2>
+        <p>${today} &nbsp;|&nbsp; All Exposures — Grand Summary</p>
+      </div>
+      <div class="section-title">Preliminary Grand Standings — All Candidates</div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:40px;text-align:center" rowspan="2">Rank</th>
+            <th rowspan="2">Candidate Name</th>
+            ${EXPOSURES.map(e=>`<th style="text-align:center;font-size:7pt">${e}</th>`).join('')}
+            <th style="text-align:center" class="highlight-total" rowspan="2">Grand<br>Total</th>
+            <th style="text-align:center;background:#d1fae5" rowspan="2">Avg<br>Total</th>
+            <th style="text-align:center" rowspan="2">Status</th>
+          </tr>
+          <tr>
+            ${EXPOSURES.map(()=>`<th style="text-align:center;font-size:7pt;font-weight:normal;background:#f8fafc">avg of 3 judges</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          ${standings.map((c,i)=>`<tr>
+            <td style="text-align:center;font-weight:bold">#0${i+1}</td>
+            <td style="font-weight:bold">${c.name}</td>
+            ${c.byExposure.map(e=>`<td style="text-align:center;font-size:8pt">${e.avg>0?e.avg.toFixed(2):'—'}</td>`).join('')}
+            <td style="text-align:center;font-weight:bold" class="highlight-total">${c.grandTotal}</td>
+            <td style="text-align:center;font-weight:bold;background:#d1fae5">${c.avgTotal.toFixed(2)}</td>
+            <td style="text-align:center;font-size:8pt">${i<5?'✅ QUALIFIED TOP 5':'Eliminated'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="sig-block" style="margin-top:50pt;display:grid;grid-template-columns:repeat(3,1fr);gap:20pt">
+        ${JUDGES.map(j=>`<div class="sig-line"><strong>${j}</strong><br>Judge Signature over Printed Name</div>`).join('')}
+      </div>
+      <div class="sig-block" style="margin-top:30pt;display:grid;grid-template-columns:1fr;max-width:200pt">
+        <div class="sig-line"><strong>Tabulator Representative</strong><br>Signature over Printed Name</div>
+      </div>
+    </div>`;
+  }
+
+  // ---- PER-EXPOSURE PAGES (one page per judge per exposure) ----
+  EXPOSURES.forEach((exp, ei) => {
+    if (!isChecked('chk-'+ei)) return;
+    const cfg = EXPOSURE_CONFIG[exp];
+    const today = new Date().toLocaleDateString('en-PH',{year:'numeric',month:'long',day:'numeric'});
+
+    // One page per judge
+    JUDGES.forEach(judge => {
+      const maxTotal = cfg.criteria.reduce((s,c)=>s+c.max,0);
+      pages += `
+      <div class="print-page">
+        <div class="print-event-header">
+          <h1>Miss San Roque 2026</h1>
+          <h2>Official Score Sheet — ${exp}</h2>
+          <p>${today} &nbsp;|&nbsp; Judge Individual Record</p>
+        </div>
+        <div class="judge-badge">Judge: ${judge}</div>
+        <div class="section-title">${exp} — Individual Scoring Sheet</div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:30px;text-align:center">No.</th>
+              <th>Candidate Name</th>
+              ${cfg.criteria.map(c=>`<th style="text-align:center">${c.name}<br><span style="font-size:8pt;font-weight:normal">(Max ${c.max})</span></th>`).join('')}
+              <th style="text-align:center" class="highlight-total">Total<br><span style="font-size:8pt;font-weight:normal">(Max ${maxTotal})</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${CANDIDATES.map((cand,ci)=>{
+              const sc = cfg.criteria.map(c => {
+                const v = state.scores[sanitizeFbKey(judge)]?.[sanitizeFbKey(exp)]?.[sanitizeFbKey(cand)]?.[sanitizeFbKey(c.name)];
+                return (v!==undefined && v!=='' && !isNaN(v)) ? parseFloat(v) : '';
+              });
+              const total = sc.reduce((s,v)=>s+(v===''?0:v),0);
+              const hasScore = sc.some(v=>v!=='');
+              return `<tr>
+                <td style="text-align:center">${ci+1}</td>
+                <td style="font-weight:bold">${cand}</td>
+                ${sc.map(v=>`<td style="text-align:center">${v===''?'—':v}</td>`).join('')}
+                <td style="text-align:center;font-weight:bold" class="highlight-total">${hasScore?total:'—'}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+        <div style="margin-top:60pt">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:20pt;max-width:420pt">
+            <div class="sig-line">
+              <strong>${judge}</strong><br>
+              Judge Signature over Printed Name
+            </div>
+            <div class="sig-line">
+              <strong>Tabulator</strong><br>
+              Received & Verified By
+            </div>
+          </div>
+        </div>
+      </div>`;
+    });
+
+    // Consolidated summary page for this exposure (all 3 judges side by side)
+    pages += `
+    <div class="print-page">
+      <div class="print-event-header">
+        <h1>Miss San Roque 2026</h1>
+        <h2>Consolidated Score Summary — ${exp}</h2>
+        <p>${today} &nbsp;|&nbsp; All Judges Combined</p>
+      </div>
+      <div class="section-title">${exp} — Consolidated Summary (All 3 Judges)</div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:30px;text-align:center">No.</th>
+            <th>Candidate</th>
+            ${JUDGES.map(j=>`<th style="text-align:center">${j}<br><span style="font-size:7pt;font-weight:normal">(/${cfg.criteria.reduce((s,c)=>s+c.max,0)} pts)</span></th>`).join('')}
+            <th style="text-align:center" class="highlight-total">Combined<br>Score</th>
+            <th style="text-align:center;background:#d1fae5">Average<br>Score</th>
+            <th style="text-align:center" class="highlight-rank">Rank</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${(() => {
+            const rows = CANDIDATES.map((cand,ci) => {
+              const judgeScores = JUDGES.map(j=>calcTotal(j,exp,cand));
+              const combined = judgeScores.reduce((s,v)=>s+v,0);
+              const avg = combined / JUDGES.length;
+              return { cand, ci, judgeScores, combined, avg };
+            }).sort((a,b)=>b.combined-a.combined);
+            return rows.map((r,rank)=>`<tr>
+              <td style="text-align:center">${r.ci+1}</td>
+              <td style="font-weight:bold">${r.cand}</td>
+              ${r.judgeScores.map(s=>`<td style="text-align:center">${s||0}</td>`).join('')}
+              <td style="text-align:center;font-weight:bold" class="highlight-total">${r.combined||0}</td>
+              <td style="text-align:center;font-weight:bold;background:#d1fae5">${r.avg.toFixed(2)}</td>
+              <td style="text-align:center;font-weight:bold" class="highlight-rank">#${rank+1}</td>
+            </tr>`).join('');
+          })()}
+        </tbody>
+      </table>
+      <div class="sig-block">
+        ${JUDGES.map(j=>`<div class="sig-line"><strong>${j}</strong><br>Judge Signature</div>`).join('')}
+      </div>
+    </div>`;
+  });
+
+  // ---- FINAL Q&A PAGES ----
+  if (isChecked('chk-final')) {
+    const today2 = new Date().toLocaleDateString('en-PH',{year:'numeric',month:'long',day:'numeric'});
+    const top5 = getPrelimStandings().slice(0,5).map(c=>c.name);
+    const pool = top5.length ? top5 : CANDIDATES.slice(0,5);
+    const maxFinal = FINAL_CRITERIA.reduce((s,c)=>s+c.max,0);
+
+    JUDGES.forEach(judge => {
+      pages += `
+      <div class="print-page">
+        <div class="print-event-header">
+          <h1>Miss San Roque 2026</h1>
+          <h2>Final Coronation Q&A — Individual Score Sheet</h2>
+          <p>${today2} &nbsp;|&nbsp; Judge Individual Record</p>
+        </div>
+        <div class="judge-badge">Judge: ${judge}</div>
+        <div class="section-title">Final Q&A — Individual Scores</div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:30px;text-align:center">No.</th>
+              <th>Finalist Candidate</th>
+              ${FINAL_CRITERIA.map(c=>`<th style="text-align:center">${c.name}<br><span style="font-size:8pt;font-weight:normal">(Max ${c.max})</span></th>`).join('')}
+              <th style="text-align:center" class="highlight-total">Total<br><span style="font-size:8pt;font-weight:normal">(Max ${maxFinal})</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pool.map((cand,ci)=>{
+              const sc = FINAL_CRITERIA.map(c=>{
+                const v = state.finalScores[sanitizeFbKey(judge)]?.[sanitizeFbKey(cand)]?.[sanitizeFbKey(c.name)];
+                return (v!==undefined && v!=='' && !isNaN(v)) ? parseFloat(v) : '';
+              });
+              const total = sc.reduce((s,v)=>s+(v===''?0:v),0);
+              const has = sc.some(v=>v!=='');
+              return `<tr>
+                <td style="text-align:center">${ci+1}</td>
+                <td style="font-weight:bold">${cand}</td>
+                ${sc.map(v=>`<td style="text-align:center">${v===''?'—':v}</td>`).join('')}
+                <td style="text-align:center;font-weight:bold" class="highlight-total">${has?total:'—'}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+        <div style="margin-top:60pt">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:20pt;max-width:420pt">
+            <div class="sig-line">
+              <strong>${judge}</strong><br>Judge Signature over Printed Name
+            </div>
+            <div class="sig-line">
+              <strong>Tabulator</strong><br>Received & Verified By
+            </div>
+          </div>
+        </div>
+      </div>`;
+    });
+
+    // Final consolidated + coronation results
+    const results = pool.map(cand => {
+      let total=0;
+      JUDGES.forEach(j=>{ total += calcFinalTotal(j,cand); });
+      return { name:cand, total };
+    }).sort((a,b)=>b.total-a.total);
+
+    pages += `
+    <div class="print-page">
+      <div class="print-event-header">
+        <h1>Miss San Roque 2026</h1>
+        <h2>Official Coronation Results</h2>
+        <p>${today2} &nbsp;|&nbsp; Final Q&A Combined Scores</p>
+      </div>
+      <div class="section-title">Coronation Night — Final Results</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Candidate Name</th>
+            ${JUDGES.map(j=>`<th style="text-align:center">${j}</th>`).join('')}
+            <th style="text-align:center" class="highlight-total">Final Total</th>
+            <th style="text-align:center;background:#d1fae5">Avg Score<br><span style="font-size:7pt;font-weight:normal">(Total ÷ 3)</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${results.map((r,i)=>{
+            const judgeScores = JUDGES.map(j=>calcFinalTotal(j,r.name));
+            const avg = r.total / JUDGES.length;
+            return `<tr>
+              <td style="font-weight:bold">${['GRAND WINNER 👑','1st Runner Up','2nd Runner Up','3rd Runner Up','4th Runner Up'][i]||''}</td>
+              <td style="font-weight:bold">${r.name}</td>
+              ${judgeScores.map(s=>`<td style="text-align:center">${s||0}</td>`).join('')}
+              <td style="text-align:center;font-weight:bold" class="highlight-total">${r.total||0}</td>
+              <td style="text-align:center;font-weight:bold;background:#d1fae5">${avg.toFixed(2)}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+      <div class="sig-block">
+        ${JUDGES.map(j=>`<div class="sig-line"><strong>${j}</strong><br>Judge Signature</div>`).join('')}
+      </div>
+      <div class="sig-block" style="margin-top:30pt">
+        <div class="sig-line"><strong>Tabulator Representative</strong><br>Signature over Printed Name</div>
+      </div>
+    </div>`;
+  }
+
+  return pages || `<div class="print-page"><p style="text-align:center;padding:60pt;font-size:14pt">No report sections selected.</p></div>`;
+}
+
+// ============================================================
+//  INIT
+// ============================================================
+window.addEventListener('load', () => {
+  loadData();      // load localStorage snapshot instantly (snappy UI)
+  initFirebase();  // Firebase SDKs are guaranteed loaded by now
+  renderGate();
+});
+</script>
+</body>
+</html>
